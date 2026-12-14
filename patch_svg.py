@@ -25,15 +25,31 @@ def apply(plan,out):
         lookup={e.get('id'):e for e in root.iter() if e.get('id')}
         need(len(lookup)==sum(bool(e.get('id')) for e in root.iter()),'duplicate id')
         need(len(set(f['nodes']))==f['count'] and set(f['nodes'])<=lookup.keys(),'node identity')
+        need(not list(root.iter(Q+'style')) or not f.get('paint'),'resolve stylesheet cascade before painting')
         changes=[]
         for target,params in f.get('paint',{}).items():
             e=lookup[target]
             for attr,key in params.items():
                 need(attr in ('fill','stroke','font-family','font-size','font-weight','stroke-width'),'forbidden attribute')
                 new=str(cfg['style'][key])
-                changes.append([target,attr,e.get(attr),new])
+                # Inline declarations override SVG presentation attributes.
+                inline=e.get('style','')
+                previous=e.get(attr)
+                if inline:
+                    need('/*' not in inline and 'url(' not in inline.lower(),'resolve complex style before patch')
+                    declarations=[]
+                    for pair in inline.split(';'):
+                        if not pair.strip(): continue
+                        k,sep,v=pair.partition(':')
+                        need(sep and k.strip(),'malformed CSS')
+                        if k.strip().lower()==attr:
+                            previous=v.strip()
+                            pair=k+':'+new+(' !important' if '!important' in v.lower() else '')
+                        declarations.append(pair)
+                    e.set('style',';'.join(declarations))
+                changes.append([target,attr,previous,new])
                 e.set(attr,new)
-        for target,params in f['icons'].items():
+        for target,params in f.get('icons',{}).items():
             e=lookup[target]
             need(e.tag==Q+'g' and len(list(e.iter(Q+'text')))==0,'use a standalone icon group without labels')
             need(not any(t.get('id') in f['nodes'] for t in e.iter() if t is not e),'nested science node')
@@ -50,6 +66,13 @@ def apply(plan,out):
         need(labels()==before,'text drift')
         ids=[t.get('id') for t in root.iter() if t.get('id')]
         need(len(ids)==len(set(ids)) and set(f['nodes'])<=set(ids),'id loss or collision')
+        import re
+        for el in root.iter():
+            for key,val in el.attrib.items():
+                if key.split('}')[-1]=='href' and val.startswith('#'):
+                    need(val[1:] in ids,'broken target '+val)
+                for ref in re.findall(r'url\(\s*#([^) ]+)',val):
+                    need(ref in ids,'broken paint, marker or clip '+ref)
         svg=out/(name+'.svg')
         png=out/(name+'.png')
         tree.write(svg,encoding='utf8',xml_declaration=True)
