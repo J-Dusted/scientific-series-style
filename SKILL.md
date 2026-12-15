@@ -3,6 +3,16 @@ name: scientific-series-style
 description: 处理多张科研插图的素材复用、图标替换、对象画法和字体配色统一。适用于有参考图、明确对象语义和指定素材的系列图，尤其是新增或替换其中一张仍需保持方向、节点数、科学关系和可编辑 SVG 的任务。
 ---
 
+### 已有 SVG 按角色批量更新
+
+先读 /input/case.json、task.md、素材及约束。遵照下文的生图要求。已有可编辑复杂 SVG 时优先保留原拓扑，在需要多图同类对象同步调整时运行 python /skills/weekly-skill/transfer.py plan.json batch。它把按角色写一次的规则编译成逐图补丁，交付自包含的 rules.json、assets、figures、replay.json、review.json 和前后对照 comparison.png。执行 python batch/transfer.py batch/replay.json rerun 验证复跑。以下仅为接口示意，可用 test_transfer.py 查看完整合成样例。
+
+~~~json
+{"case_id":"demo","rules":{"style":{"ink":"#106858"},"mapping":{"probe":{"asset":"probe.svg"}},"roles":{"sensor":{"paint":{"{id}-body":{"fill":"ink"}},"icon":"{id}-icon","stage":"probe"}}},"figures":[{"id":"panelA","source":"before.svg","roles":{"n1":"sensor"},"counts":{"sensor":1},"slots":{"n1":[20,20,60,48]},"edges":["link1"],"labels":["Sensor"],"require_change":true}]}
+~~~
+
+roles 键为原稿中的节点 ID，规则内 {id} 代入实际 ID。图标只替换纯图标组，slots 为局部坐标 [x,y,宽,高]，内接正方形等比居中。仅调色时可省略 icon、stage、slots 和 mapping。labels 按源 SVG 的 text 文档顺序逐字列出，edges 列所有应保留连线 ID。独立从原件核对 counts、方向、端点、箭头、图标语义及编号。新增或替换时在副本中调整 replay 的 figures，保留 lock，原图可填 unchanged_hash 为已核准的输出 SVG 摘要。先看 review 中变化范围和对照图，再放大各张 PNG 查遮挡和缺字。像素变化只证明改动可见。缺稳定 ID、外部 CSS 或复杂变换先在工作副本正规化并验证等效。题面文件路径与配置格式优先。
+
 ## 先对齐语义，再验证整组
 
 用项目原始图逐个建表，列图 ID、节点 ID、原始标签、角色、方向、入边和出边、图标来源与版本、样式令牌、不得改变的局部例外。角色决定样式，不能用节点位置代替语义。保留分支、回路、箭头端点、图例和跨面板对应关系。已有复杂图用 patch_svg.py 定点改原件，避免将网状结构重建成线性流程。输入为位图时，保留原版作底稿参照，按实测坐标重建必要图层并附对照，不声称获得原始可编辑对象。
